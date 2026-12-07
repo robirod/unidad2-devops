@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Catálogo Centralizado de Documentos</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --primary: #1d4ed8;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+      --ok-bg: #dcfce7;
+      --ok-text: #166534;
+      --err-bg: #fee2e2;
+      --err-text: #991b1b;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 2rem 1rem; }
+    .container { max-width: 1020px; margin: 0 auto; }
+    header {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 1.5rem; margin-bottom: 1.25rem; display: flex;
+      justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;
+    }
+    h1 { margin: 0 0 0.25rem 0; font-size: 1.35rem; }
+    .subtitle { margin: 0; color: var(--muted); font-size: 0.9rem; }
+    .badge {
+      padding: 0.45rem 0.85rem; border-radius: 999px; font-size: 0.85rem; font-weight: 600;
+    }
+    .badge.ok { background: var(--ok-bg); color: var(--ok-text); }
+    .badge.err { background: var(--err-bg); color: var(--err-text); }
+    .controls {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 1rem 1.5rem; margin-bottom: 1.25rem; display: flex; gap: 1rem; flex-wrap: wrap;
+    }
+    input, select {
+      padding: 0.55rem 0.75rem; border: 1px solid var(--border); border-radius: 6px;
+      font-size: 0.95rem;
+    }
+    input { flex: 1; min-width: 240px; }
+    .table-wrap {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th, td { padding: 0.85rem 1rem; border-bottom: 1px solid var(--border); font-size: 0.92rem; }
+    th { background: #f8fafc; color: var(--muted); font-weight: 600; }
+    .code { font-family: monospace; font-weight: 600; color: var(--primary); }
+    .version {
+      background: #eff6ff; color: #1e40af; padding: 0.2rem 0.55rem;
+      border-radius: 6px; font-weight: 600; font-size: 0.82rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Catálogo Documental Centralizado</h1>
+        <p class="subtitle" id="unidad-label">Cargando información de la unidad...</p>
+      </div>
+      <div id="health-status" class="badge">Verificando API...</div>
+    </header>
+
+    <div class="controls">
+      <input type="text" id="search-input" placeholder="Buscar por código, título o responsable..." />
+      <select id="category-select">
+        <option value="todas">Todas las categorías</option>
+        <option value="Normativa">Normativa</option>
+        <option value="Manuales">Manuales</option>
+        <option value="Formularios">Formularios</option>
+        <option value="Instructivos">Instructivos</option>
+      </select>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Código</th>
+            <th>Título del Documento</th>
+            <th>Categoría</th>
+            <th>Versión</th>
+            <th>Actualización</th>
+            <th>Responsable</th>
+          </tr>
+        </thead>
+        <tbody id="docs-tbody">
+          <tr><td colspan="6">Consultando catálogo...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    async function verificarSalud() {
+      const badge = document.getElementById("health-status");
+      try {
+        const res = await fetch("/health");
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        badge.textContent = `API ${data.status} (v${data.version})`;
+        badge.className = "badge ok";
+      } catch (err) {
+        badge.textContent = "API No Disponible";
+        badge.className = "badge err";
+      }
+    }
+
+    async function cargarDocumentos() {
+      const q = document.getElementById("search-input").value;
+      const categoria = document.getElementById("category-select").value;
+      const params = new URLSearchParams({ q, categoria });
+      const tbody = document.getElementById("docs-tbody");
+
+      try {
+        const res = await fetch(`/api/documentos?${params.toString()}`);
+        const data = await res.json();
+        document.getElementById("unidad-label").textContent =
+          `${data.unidad} — ${data.total} documento(s) vigente(s)`;
+
+        if (!data.documentos.length) {
+          tbody.innerHTML = '<tr><td colspan="6">No se encontraron documentos para el filtro aplicado.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = data.documentos.map(doc => `
+          <tr>
+            <td class="code">${doc.codigo}</td>
+            <td>${doc.titulo}</td>
+            <td>${doc.categoria}</td>
+            <td><span class="version">${doc.version}</span></td>
+            <td>${doc.fecha_actualizacion}</td>
+            <td>${doc.responsable}</td>
+          </tr>
+        `).join("");
+      } catch (err) {
+        tbody.innerHTML = '<tr><td colspan="6">Error al conectar con la API interna.</td></tr>';
+      }
+    }
+
+    document.getElementById("search-input").addEventListener("input", cargarDocumentos);
+    document.getElementById("category-select").addEventListener("change", cargarDocumentos);
+
+    verificarSalud();
+    cargarDocumentos();
+  </script>
+</body>
+</html>

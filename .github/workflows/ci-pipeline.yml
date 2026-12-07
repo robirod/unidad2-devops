@@ -1,0 +1,88 @@
+name: CI Pipeline - DevOps S6
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  build-test-validate:
+    name: Build, Test y Validacion de Compose
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Preparar archivo .env de prueba desde .env.example
+        run: cp .env.example .env
+
+      - name: Validar configuracion declarativa con docker compose config
+        run: docker compose config --quiet && docker compose config
+
+      - name: build de imagenes de frontend y api
+        run: docker compose build
+
+      - name: Up servicios y Verificacion de healthchecks y endpoints
+        run: |
+          docker compose up -d
+          echo "Esperando a que la API y el frontend esten saludables..."
+          for i in $(seq 1 20); do
+            if curl -fsS http://localhost:8080/health && curl -fsS http://localhost:8080/api/documentos > /dev/null; then
+              echo "Servicios operativos y respondiendo correctamente."
+              break
+            fi
+            if [ "$i" -eq 20 ]; then
+              docker compose logs
+              exit 1
+            fi
+            sleep 2
+          done
+
+      - name: Ejecutar pruebas de integracion y aislamiento
+        run: |
+          echo "--- Prueba 1: Verificar endpoint /health via proxy inverso (8080) ---"
+          HEALTH_RESPONSE=$(curl -sf http://localhost:8080/health)
+          echo "Respuesta /health: $HEALTH_RESPONSE"
+          echo "$HEALTH_RESPONSE" | grep -q '"status":"UP"'
+
+          echo "--- Prueba 2: Verificar catalogo en /api/documentos ---"
+          DOCS_RESPONSE=$(curl -sf http://localhost:8080/api/documentos)
+          echo "Respuesta /api/documentos: $DOCS_RESPONSE"
+          echo "$DOCS_RESPONSE" | grep -q '"DOC-ADM-001"'
+
+          echo "--- Prueba 3: Verificar filtrado por categoria ---"
+          FILTER_RESPONSE=$(curl -sf "http://localhost:8080/api/documentos?categoria=Normativa")
+          echo "$FILTER_RESPONSE" | grep -q '"Normativa"'
+
+          echo "--- Prueba 4: Verificar aislamiento del puerto interno 5000 ---"
+          if curl -sf --max-time 2 http://localhost:5000/health; then
+            echo "ERROR: El puerto interno 5000 de la API quedo expuesto al host."
+            exit 1
+          else
+            echo "OK: El puerto 5000 permanece aislado dentro de red-catalogo."
+          fi
+
+      - name: Detener entorno de pruebas
+        if: always()
+        run: docker compose down -v
+
+  deploy-simulado:
+    name: Despliegue Simulado
+    needs: build-test-validate
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Simulacion de despliegue controlado
+        run: |
+          echo "-- Despliegue simulado --"
+          echo "Comando equivalente en entorno destino: docker compose up -d --build"
+          echo "Verificacion posterior: docker compose ps && curl -fsS http://localhost:8080/health"
+          echo "Despliegue simulado completado sin publicar en servidores externos."
