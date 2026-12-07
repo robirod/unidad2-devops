@@ -26,7 +26,8 @@ api (Python Flask - puerto interno 5000, sin exposicion al host)
 
 1. Clonar el repositorio y entrar a la carpeta del proyecto:
    ```bash
-   cd s6-proyecto-devops
+   git clone https://github.com/robirod/unidad2-devops.git
+   cd unidad2-devops
    ```
 2. Crear el archivo de variables de entorno local a partir de la plantilla de ejemplo:
    ```bash
