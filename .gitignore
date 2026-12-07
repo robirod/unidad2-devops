@@ -1,14 +1,11 @@
-# Variables de entorno locales (no versionar)
 .env
 
-# Entornos y caché de Python
 __pycache__/
 *.py[cod]
 *$py.class
 .venv/
 venv/
 
-# Archivos de sistema operativo y editores
 .DS_Store
 Thumbs.db
 .vscode/
